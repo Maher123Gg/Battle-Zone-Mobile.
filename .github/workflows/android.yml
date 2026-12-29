@@ -5,27 +5,41 @@ on:
     branches: [main]
 jobs:
   build:
-    runs-on: ubuntu-latest
-    container:
-      image: barichello/godot-ci:4.4.1
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install SDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - name: Install Godot and templates
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fL --retry 3 -o godot.zip https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip
+          unzip -q godot.zip
+          chmod +x Godot_v4.4.1-stable_linux.x86_64
+          sudo mv Godot_v4.4.1-stable_linux.x86_64 /usr/local/bin/godot
+          curl -fL --retry 3 -o templates.tpz https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_export_templates.tpz
+          unzip -q templates.tpz
+          mkdir -p ~/.local/share/godot/export_templates
+          mv templates ~/.local/share/godot/export_templates/4.4.1.stable
+          test -s ~/.local/share/godot/export_templates/4.4.1.stable/android_debug.apk
       - name: Configure export
         run: |
-          mkdir -p ~/.local/share/godot/export_templates ~/.config/godot ~/.android build
-          if [ -d /root/.local/share/godot/export_templates/4.4.1.stable ]; then
-            cp -an /root/.local/share/godot/export_templates/4.4.1.stable ~/.local/share/godot/export_templates/ || true
-          fi
+          mkdir -p ~/.config/godot ~/.android build
           keytool -genkeypair -keystore ~/.android/battlezone.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug"
-          SDK="${ANDROID_HOME:-/opt/android-sdk}"
-          JDK="${JAVA_HOME:-$(dirname $(dirname $(readlink -f $(which java))))}"
-          printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s"\n' "$SDK" "$JDK" "$HOME/.android/battlezone.keystore" > ~/.config/godot/editor_settings-4.4.tres
-          sed -i "s|keystore/debug=\"\"|keystore/debug=\"$HOME/.android/battlezone.keystore\"|;s|keystore/debug_user=\"\"|keystore/debug_user=\"androiddebugkey\"|;s|keystore/debug_password=\"\"|keystore/debug_password=\"android\"|" export_presets.cfg
+          printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" "$HOME/.android/battlezone.keystore" > ~/.config/godot/editor_settings-4.4.tres
+          sed -i '/^keystore\/debug/d; /^package\/signed=/d' export_presets.cfg
+          printf '\nkeystore/debug="%s"\nkeystore/debug_user="androiddebugkey"\nkeystore/debug_password="android"\npackage/signed=true\n' "$HOME/.android/battlezone.keystore" >> export_presets.cfg
       - name: Export APK
         run: |
           godot --headless --editor --import --quit
           godot --headless --verbose --export-debug Android build/BattleZone.apk
           test -s build/BattleZone.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify build/BattleZone.apk
       - uses: actions/upload-artifact@v4
         with:
           name: BattleZone-APK
