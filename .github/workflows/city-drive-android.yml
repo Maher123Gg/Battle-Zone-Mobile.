@@ -20,12 +20,14 @@ jobs:
         run: |
           mkdir -p ~/.config/godot
           keytool -genkeypair -keystore /tmp/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          JAVA_HOME="$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")"
+          test -x "$JAVA_HOME/bin/java"
           printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\nexport/android/debug_keystore = "/tmp/debug.keystore"\n' "$JAVA_HOME" "$ANDROID_HOME" > ~/.config/godot/editor_settings-4.3.tres
       - name: Build APK
         working-directory: city-drive
         run: |
           mkdir -p build
-          godot --headless --editor --import
+          godot --headless --editor --import --quit
           godot --headless --export-debug Android build/CityDrive.apk
           test -s build/CityDrive.apk
       - uses: actions/upload-artifact@v4
