@@ -22,9 +22,15 @@ jobs:
         working-directory: city-drive
         run: |
           mkdir -p ~/.local/share/godot/export_templates web
-          cp -r /root/.local/share/godot/export_templates/4.3.stable ~/.local/share/godot/export_templates/ || test -d ~/.local/share/godot/export_templates/4.3.stable
+          export XDG_DATA_HOME="$HOME/.local/share"
+          mkdir -p "$XDG_DATA_HOME/godot/export_templates/4.3.stable"
+          curl -fL --retry 3 https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz -o /tmp/templates.zip
+          unzip -q /tmp/templates.zip 'templates/web*' -d /tmp/godot-templates
+          cp /tmp/godot-templates/templates/web* "$XDG_DATA_HOME/godot/export_templates/4.3.stable/"
+          ls -l "$XDG_DATA_HOME/godot/export_templates/4.3.stable"
+          test -s "$XDG_DATA_HOME/godot/export_templates/4.3.stable/web_nothreads_release.zip"
           godot --headless --editor --import --quit
-          godot --headless --export-release Web web/index.html
+          godot --headless --verbose --export-release Web web/index.html
           test -s web/index.html
           test -s web/index.wasm
           touch web/.nojekyll
