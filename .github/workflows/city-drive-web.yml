@@ -1,0 +1,45 @@
+name: City Drive Web
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'city-drive/**'
+      - '.github/workflows/city-drive-web.yml'
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: city-drive-pages
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: barichello/godot-ci:4.3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Export web
+        working-directory: city-drive
+        run: |
+          mkdir -p ~/.local/share/godot/export_templates web
+          cp -r /root/.local/share/godot/export_templates/4.3.stable ~/.local/share/godot/export_templates/ || test -d ~/.local/share/godot/export_templates/4.3.stable
+          godot --headless --editor --import --quit
+          godot --headless --export-release Web web/index.html
+          test -s web/index.html
+          test -s web/index.wasm
+          touch web/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: city-drive/web
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - uses: actions/deploy-pages@v4
+        id: deployment
